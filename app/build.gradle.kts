@@ -36,10 +36,10 @@ android {
 
 chaquopy {
     defaultConfig {
-        version = "3.11"
+        version = "3.8"
         pip {
-            install("numpy==1.23.2")
-            install("opencv-python==4.6.0.66")
+            install("numpy==1.19.5")
+            install("opencv-python==4.5.1.48")
             install("Pillow==9.2.0")
         }
     }

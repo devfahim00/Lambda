@@ -7,7 +7,7 @@ OMR scanner and MCQ question-paper maker for Android (Kotlin, Jetpack Compose).
 - Save the answer key by hand, paste it, or take it from the JSON
 - Roll and registration number are read from the sheet; marks, negative marking, per-sheet results, CSV export
 - Custom sheet profiles: calibrate your own OMR sheet from a photo (up to 100 questions, 2-4 options)
-- Python sheet profiles: paste code defining `scan(image_path)` that returns `{"answers": [...], "roll": "", "reg": "", "debug": image}` (numpy, OpenCV, Pillow included)
+- Python sheet profiles: paste code defining `scan(image_path)` that returns `{"answers": [...], "roll": "", "reg": "", "debug": image}` (Python 3.8, numpy, OpenCV 4.5, Pillow included)
 - Bundled printable OMR sheet PDFs (red and B&W)
 
 Package: `com.devfahim00.lambda`
