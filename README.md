@@ -1,0 +1,33 @@
+# Lambda
+
+OMR scanner and MCQ question-paper maker for Android (Kotlin, Jetpack Compose).
+
+- Scan the 100-question OMR-100 A4 sheet (red or black & white print) from the camera or gallery
+- Import a question paper from JSON (each question can carry its answer), edit it in the app, export it as a PDF
+- Save the answer key by hand, paste it, or take it from the JSON
+- Roll and registration number are read from the sheet; marks, negative marking, per-sheet results, CSV export
+- Bundled printable OMR sheet PDFs (red and B&W)
+
+Package: `com.devfahim00.lambda`
+
+## JSON format
+
+```json
+{
+  "title": "Physics Model Test",
+  "subject": "Physics",
+  "info": "Time: 30 min | Full marks: 20",
+  "negative": 0.25,
+  "questions": [
+    { "q": "What is the SI unit of force?", "options": ["Joule", "Newton", "Watt", "Pascal"], "answer": "B" },
+    { "q": "Speed of light is about?", "options": ["3x10^6", "3x10^7", "3x10^8", "3x10^9"], "answer": 3 }
+  ]
+}
+```
+
+`answer` is a letter (A-D) or a number 1-4 (1 = A). A top-level `"key": "BCAD..."` also works.
+
+## Build
+
+Pushing to `main` runs the GitHub Actions workflow, which builds the APK and attaches it to a GitHub Release.
+Locally: `./gradlew assembleRelease` (JDK 17, Android SDK 34).
