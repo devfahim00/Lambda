@@ -26,11 +26,11 @@ def scan(image_path):
 
     fun check(ctx: Context, code: String): String = runner(ctx).callAttr("check", code).toString()
 
-    fun read(ctx: Context, photo: Bitmap, p: Profile): OmrOutput {
+    fun read(ctx: Context, photo: Bitmap, p: Profile, key: String): OmrOutput {
         val input = File(ctx.cacheDir, "py_input.jpg")
         input.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }
         val debug = File(ctx.cacheDir, "py_debug.jpg").apply { delete() }
-        val o = JSONObject(runner(ctx).callAttr("run", p.script, input.absolutePath, debug.absolutePath).toString())
+        val o = JSONObject(runner(ctx).callAttr("run", p.script, input.absolutePath, debug.absolutePath, key).toString())
         val image = o.getString("debug").takeIf { it.isNotEmpty() }?.let { BitmapFactory.decodeFile(it) } ?: photo
         return OmrOutput(o.getString("answers"), o.getString("roll"), o.getString("reg"), p.name, 0, 0, image)
     }

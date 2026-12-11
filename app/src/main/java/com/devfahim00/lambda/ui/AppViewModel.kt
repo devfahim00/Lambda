@@ -101,7 +101,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun runScan(uri: Uri, exam: Exam) = work {
         val bmp = ImageLoader.load(getApplication(), uri)
         val p = profiles.firstOrNull { it.id == exam.profileId }
-        if (p != null && p.script.isNotBlank()) done(exam, PyOmr.read(getApplication(), bmp, p), false)
+        if (p != null && p.script.isNotBlank()) done(exam, PyOmr.read(getApplication(), bmp, p, exam.key.take(exam.count)), false)
         else if (p != null) ScanState.Adjust(bmp, CustomOmr.detectCorners(bmp))
         else done(exam, try { Omr.scan(bmp, exam.key) } finally { bmp.recycle() }, true)
     }

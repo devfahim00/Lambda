@@ -47,6 +47,6 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: Lambda 1.2.0
+          tag_name: v1.2.1
+          name: Lambda 1.2.1
           files: Lambda.apk

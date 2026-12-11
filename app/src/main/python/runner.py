@@ -1,4 +1,5 @@
 import ast
+import inspect
 import json
 
 LETTERS = "ABCD"
@@ -29,10 +30,20 @@ def _mark(v):
     return s if len(s) == 1 and s in LETTERS else "*"
 
 
-def run(code, image_path, debug_path):
+def run(code, image_path, debug_path, key=""):
     ns = {"__name__": "omr_profile"}
     exec(compile(code, "profile.py", "exec"), ns)
-    result = ns["scan"](image_path)
+    fn = ns["scan"]
+    params = inspect.signature(fn).parameters
+    extra = {}
+    if "key" in params:
+        extra["key"] = key
+    elif "key_path" in params and any(c in LETTERS for c in key):
+        key_file = debug_path + ".key.txt"
+        with open(key_file, "w") as f:
+            f.write(key)
+        extra["key_path"] = key_file
+    result = fn(image_path, **extra)
     if not isinstance(result, dict):
         result = {"answers": result}
     answers = result.get("answers")
@@ -43,18 +54,26 @@ def run(code, image_path, debug_path):
         answers = [by_number.get(i) for i in range(1, 101)]
     text = "".join(_mark(v) for v in answers)[:100].ljust(100, "-")
 
-    debug = result.get("debug")
+    debug = None
+    for name in ("debug", "debug_image", "debug_image_path"):
+        if result.get(name) is not None:
+            debug = result[name]
+            break
     saved = ""
     if isinstance(debug, str):
         saved = debug
     elif debug is not None:
-        import cv2
-        import numpy as np
-        img = np.asarray(debug)
-        if img.shape[1] > 1400:
-            img = cv2.resize(img, (1400, int(img.shape[0] * 1400 / img.shape[1])))
-        if cv2.imwrite(debug_path, img):
-            saved = debug_path
+        from PIL import Image
+        if not isinstance(debug, Image.Image):
+            import numpy as np
+            img = np.asarray(debug)
+            if img.ndim == 3:
+                img = img[:, :, 2::-1]  # OpenCV images are BGR
+            debug = Image.fromarray(np.ascontiguousarray(img))
+        debug = debug.convert("RGB")
+        debug.thumbnail((1400, 2400))
+        debug.save(debug_path, "JPEG", quality=90)
+        saved = debug_path
     return json.dumps({
         "answers": text,
         "roll": str(result.get("roll") or ""),
