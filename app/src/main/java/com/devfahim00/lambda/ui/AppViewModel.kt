@@ -16,6 +16,10 @@ import com.devfahim00.lambda.data.ScanResult
 import com.devfahim00.lambda.data.Store
 import com.devfahim00.lambda.scan.ImageLoader
 import com.devfahim00.lambda.scan.Omr
+import com.devfahim00.lambda.scan.CustomOmr
+import com.devfahim00.lambda.scan.Profile
+import com.devfahim00.lambda.scan.ProfileStore
+import com.devfahim00.lambda.scan.OmrOutput
 import com.devfahim00.lambda.scan.OmrException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,6 +30,7 @@ import java.util.UUID
 sealed interface ScanState {
     data object Idle : ScanState
     data object Running : ScanState
+    class Adjust(val photo: Bitmap, val corners: FloatArray) : ScanState
     data class Failed(val message: String) : ScanState
     data class Done(val result: ScanResult, val image: Bitmap, val info: String) : ScanState
 }
@@ -38,7 +43,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var scanState by mutableStateOf<ScanState>(ScanState.Idle)
         private set
 
+    private val profileStore = ProfileStore(app.filesDir)
+    val profiles = mutableStateListOf<Profile>()
+
+    fun saveProfile(p: Profile) { profileStore.save(p); profiles.add(p) }
+    fun deleteProfile(id: String) { profileStore.delete(id); profiles.removeAll { it.id == id } }
+
     init {
+        profiles.addAll(profileStore.load())
         exams.addAll(store.loadExams().sortedByDescending { it.updatedAt })
         results.addAll(store.loadResults().sortedByDescending { it.time })
     }
@@ -85,20 +97,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resetScan() { scanState = ScanState.Idle }
 
-    fun runScan(uri: Uri, exam: Exam) {
+    fun runScan(uri: Uri, exam: Exam) = work {
+        val bmp = ImageLoader.load(getApplication(), uri)
+        if (profiles.any { it.id == exam.profileId }) ScanState.Adjust(bmp, CustomOmr.detectCorners(bmp))
+        else done(exam, try { Omr.scan(bmp, exam.key) } finally { bmp.recycle() }, true)
+    }
+
+    fun readCustom(photo: Bitmap, corners: FloatArray, exam: Exam) = work {
+        val p = profiles.first { it.id == exam.profileId }
+        done(exam, CustomOmr.read(photo, corners, p, exam.key), false)
+    }
+
+    private fun work(block: () -> ScanState) {
         scanState = ScanState.Running
         viewModelScope.launch(Dispatchers.Default) {
             val next: ScanState = try {
-                val bmp = ImageLoader.load(getApplication(), uri)
-                val out = try { Omr.scan(bmp, exam.key) } finally { bmp.recycle() }
-                val sc = Scoring.score(out.answers, exam.key, exam.count, exam.negative)
-                val res = ScanResult(
-                    id = UUID.randomUUID().toString(), examId = exam.id,
-                    roll = out.roll, reg = out.reg, answers = out.answers, key = exam.key, count = exam.count,
-                    correct = sc.correct, wrong = sc.wrong, blank = sc.blank, multi = sc.multi, total = sc.total,
-                    marks = sc.marks, wrongList = sc.wrongList, time = System.currentTimeMillis(), image = null,
-                )
-                ScanState.Done(res, out.debug, "${out.mode} mode, ${out.sideMarks}/40 side marks, rotated ${out.rotation} deg")
+                block()
             } catch (e: OmrException) {
                 ScanState.Failed(e.message ?: "Scan failed")
             } catch (e: OutOfMemoryError) {
@@ -108,6 +122,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             withContext(Dispatchers.Main) { scanState = next }
         }
+    }
+
+    private fun done(exam: Exam, out: OmrOutput, builtIn: Boolean): ScanState {
+        val sc = Scoring.score(out.answers, exam.key, exam.count, exam.negative)
+        val res = ScanResult(
+            id = UUID.randomUUID().toString(), examId = exam.id,
+            roll = out.roll, reg = out.reg, answers = out.answers, key = exam.key, count = exam.count,
+            correct = sc.correct, wrong = sc.wrong, blank = sc.blank, multi = sc.multi, total = sc.total,
+            marks = sc.marks, wrongList = sc.wrongList, time = System.currentTimeMillis(), image = null,
+        )
+        val info = if (builtIn) "${out.mode} mode, ${out.sideMarks}/40 side marks, rotated ${out.rotation} deg" else "Profile: ${out.mode}"
+        return ScanState.Done(res, out.debug, info)
     }
 
     /** Fix roll / registration by hand before saving (e.g. when a digit shows '?'). */

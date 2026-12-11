@@ -60,7 +60,7 @@ import com.devfahim00.lambda.data.Codec
 import com.devfahim00.lambda.data.ImportException
 
 @Composable
-fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
+fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onProfiles: () -> Unit) {
     val ctx = LocalContext.current
     var showNew by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf(false) }
@@ -95,34 +95,33 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brand).padding(22.dp)) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier.size(54.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center,
-                            ) { Ic(R.drawable.ic_lambda, Color.White, 34.dp) }
-                            Spacer(Modifier.width(14.dp))
-                            Column {
-                                Text("Lambda", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                                Text("OMR scanner & MCQ paper maker", color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodyMedium)
-                            }
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brand).padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Ic(R.drawable.ic_lambda, Color.White, 30.dp)
+                        Text("Lambda", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                        // a row of answer bubbles with one filled
+                        repeat(4) {
+                            Box(Modifier.size(14.dp).clip(CircleShape).background(if (it == 1) Color(0xFF5EEAD4) else Color.White.copy(alpha = 0.22f)))
                         }
-                        Spacer(Modifier.height(18.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Stat("${vm.exams.size}", "exams")
-                            Stat("${vm.results.size}", "sheets scanned")
-                            Stat("${vm.exams.sumOf { it.questions.size }}", "questions")
-                        }
+                    }
+                    Row {
+                        Stat("${vm.exams.size}", "Exams", Modifier.weight(1f))
+                        Stat("${vm.results.size}", "Sheets scanned", Modifier.weight(1f))
+                        Stat("${vm.profiles.size + 1}", "Sheet types", Modifier.weight(1f))
                     }
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile(R.drawable.ic_upload, "Import JSON", Modifier.weight(1f)) { showImport = true }
-                    QuickTile(R.drawable.ic_doc, "OMR sheet PDF", Modifier.weight(1f)) { showSheet = true }
+                    QuickTile(R.drawable.ic_doc, "Print sheet", Modifier.weight(1f)) { showSheet = true }
+                    QuickTile(R.drawable.ic_camera, "Custom sheets", Modifier.weight(1f), onProfiles)
                 }
             }
+            if (vm.exams.isNotEmpty()) item { Text("Your exams", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             if (vm.exams.isEmpty()) {
                 item {
                     EmptyState(
@@ -143,6 +142,10 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         val sub = listOf(e.subject, "${e.count} questions").filter { it.isNotBlank() }.joinToString("  ·  ")
                         Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { e.keyed.toFloat() / e.count.coerceAtLeast(1) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val full = e.keyed == e.count
                             Pill("Key ${e.keyed}/${e.count}", if (full) Good else if (e.keyed == 0) Bad else Warn)
@@ -217,12 +220,10 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun Stat(value: String, label: String) {
-    Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 14.dp, vertical = 8.dp),
-    ) {
-        Text(value, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-        Text(label, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+private fun Stat(value: String, label: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(value, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium)
+        Text(label, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -230,12 +231,13 @@ private fun Stat(value: String, label: String) {
 private fun QuickTile(icon: Int, label: String, modifier: Modifier, onClick: () -> Unit) {
     Card(
         onClick = onClick, modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Ic(icon, MaterialTheme.colorScheme.onPrimaryContainer, 24.dp)
-            Text(label, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Ic(icon, MaterialTheme.colorScheme.primary, 26.dp)
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }

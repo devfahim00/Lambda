@@ -162,7 +162,7 @@ object Omr {
         return out
     }
 
-    private fun pickQuad(blobs: List<Blob>, w: Int): List<DoubleArray>? {
+    private fun pickQuad(blobs: List<Blob>, w: Int, checkShape: Boolean = true): List<DoubleArray>? {
         val c = blobs.sortedByDescending { it.n }.take(28)
         val want = (CORNERS[1][0] - CORNERS[0][0]) / (CORNERS[3][1] - CORNERS[0][1])
         var best: List<DoubleArray>? = null
@@ -179,7 +179,7 @@ object Omr {
             val b = (d[1] + d[3]) / 2
             if (min(a, b) < 0.1 * w) continue
             val r = min(a, b) / max(a, b)
-            if (abs(r - want) > 0.2 * want) continue
+            if (checkShape && abs(r - want) > 0.2 * want) continue
             if (max(d[0], d[2]) > 1.5 * min(d[0], d[2]) || max(d[1], d[3]) > 1.5 * min(d[1], d[3])) continue
             var area = 0.0
             for (t in 0 until 4) area += pt[t][0] * pt[(t + 1) % 4][1] - pt[(t + 1) % 4][0] * pt[t][1]
@@ -328,6 +328,15 @@ object Omr {
             co = solve(pairs)
         }
         return co
+    }
+
+    /** The 4 square corner marks of any sheet (TL, TR, BR, BL), or null. */
+    fun cornerMarks(small: Bitmap): FloatArray? {
+        val ph = photoOf(small)
+        val q = pickQuad(findBlobs(darkMask(ph.px, ph.w, ph.h, 25, 0.62), ph.w, ph.h), ph.w, false) ?: return null
+        // reject quads that cover too little of the photo (usually bubbles, not corner marks)
+        if ((q[1][0] - q[0][0]) < 0.5 * ph.w || (q[3][1] - q[0][1]) < 0.4 * ph.h) return null
+        return FloatArray(8) { q[it / 2][it % 2].toFloat() }
     }
 
     // ---------------------------------------------------------------- main entry

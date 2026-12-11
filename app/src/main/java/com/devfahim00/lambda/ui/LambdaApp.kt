@@ -13,7 +13,10 @@ fun LambdaApp(vm: AppViewModel) {
     val idArg = listOf(navArgument("id") { type = NavType.StringType })
     NavHost(nav, startDestination = "home") {
         composable("home") {
-            HomeScreen(vm, onOpen = { nav.navigate("exam/$it") })
+            HomeScreen(vm, onOpen = { nav.navigate("exam/$it") }, onProfiles = { nav.navigate("profiles") })
+        }
+        composable("profiles") {
+            ProfileScreen(vm, onBack = { nav.popBackStack() })
         }
         composable("exam/{id}", arguments = idArg) { e ->
             ExamScreen(

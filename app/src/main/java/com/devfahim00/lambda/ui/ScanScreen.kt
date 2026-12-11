@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,6 +122,14 @@ fun ScanScreen(vm: AppViewModel, examId: String, onBack: () -> Unit) {
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when (val s = vm.scanState) {
                 is ScanState.Idle -> {
+                    Text("Sheet type", fontWeight = FontWeight.Bold)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val known = vm.profiles.any { it.id == exam.profileId }
+                        FilterChip(!known, { vm.upsert(exam.copy(profileId = "")) }, { Text("Lambda OMR-100") })
+                        vm.profiles.forEach { p ->
+                            FilterChip(exam.profileId == p.id, { vm.upsert(exam.copy(profileId = p.id)) }, { Text(p.name) })
+                        }
+                    }
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.large) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,6 +163,8 @@ fun ScanScreen(vm: AppViewModel, examId: String, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
                     ) { Ic(R.drawable.ic_gallery); Spacer(Modifier.width(10.dp)); Text("Choose from gallery", style = MaterialTheme.typography.titleMedium) }
                 }
+
+                is ScanState.Adjust -> CornerPicker(s.photo, s.corners, "Read sheet") { img, c -> vm.readCustom(img, c, exam) }
 
                 is ScanState.Running -> Column(
                     Modifier.fillMaxWidth().padding(vertical = 80.dp),

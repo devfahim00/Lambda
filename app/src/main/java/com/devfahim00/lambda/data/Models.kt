@@ -16,6 +16,8 @@ data class Exam(
     /** Always MAX_Q chars: 'A'..'D' or '-' for not set. */
     val key: String = "-".repeat(MAX_Q),
     val updatedAt: Long = System.currentTimeMillis(),
+    /** Custom sheet profile id, empty = built-in OMR-100. */
+    val profileId: String = "",
 ) {
     val keyed: Int get() = key.take(count).count { it in 'A'..'D' }
 

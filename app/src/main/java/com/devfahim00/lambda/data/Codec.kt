@@ -41,6 +41,7 @@ object Codec {
         }
         return JSONObject().apply {
             put("id", e.id)
+            put("profileId", e.profileId)
             put("title", e.title)
             put("subject", e.subject)
             put("info", e.info)
@@ -61,6 +62,7 @@ object Codec {
         }
         return Exam(
             id = o.getString("id"),
+            profileId = o.optString("profileId"),
             title = o.optString("title", "Untitled"),
             subject = o.optString("subject"),
             info = o.optString("info"),
@@ -75,7 +77,7 @@ object Codec {
     /** Export as a clean, re-importable JSON (no internal ids). */
     fun examToExportJson(e: Exam): String {
         val o = examToJson(e)
-        o.remove("id"); o.remove("updatedAt"); o.remove("count")
+        o.remove("id"); o.remove("profileId"); o.remove("updatedAt"); o.remove("count")
         if (e.questions.isNotEmpty()) o.remove("key")
         else o.put("key", e.key.take(e.count))
         return o.toString(2)
