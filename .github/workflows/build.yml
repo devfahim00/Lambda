@@ -28,7 +28,13 @@ jobs:
           gradle-version: 8.7
 
       - name: Build release APK
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log || {
+            grep -E "^e: |What went wrong|ERROR|error:|Could not" -A3 build.log | head -30 | awk '{printf "%s%%0A", $0}' | sed 's/^/::error::/'
+            echo
+            exit 1
+          }
 
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk Lambda.apk
