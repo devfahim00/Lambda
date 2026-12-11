@@ -38,9 +38,9 @@ chaquopy {
     defaultConfig {
         version = "3.11"
         pip {
-            install("numpy")
-            install("opencv-python")
-            install("Pillow")
+            install("numpy==1.23.2")
+            install("opencv-python==4.6.0.66")
+            install("Pillow==9.2.0")
         }
     }
 }
