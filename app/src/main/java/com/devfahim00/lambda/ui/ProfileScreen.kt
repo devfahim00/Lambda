@@ -116,8 +116,17 @@ fun ProfileScreen(vm: AppViewModel, onBack: () -> Unit) {
     var red by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
 
-    fun reset() { photo = null; flat = null; blocks.clear(); name = "" }
-    BackHandler(photo != null) { reset() }
+    var code by remember { mutableStateOf<String?>(null) }
+    var editId by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+
+    fun reset() { photo = null; flat = null; blocks.clear(); name = ""; code = null; error = "" }
+    BackHandler(photo != null || code != null) { reset() }
+
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching { ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() } }
+            .onSuccess { code = it; error = "" }.onFailure { toast(ctx, "Could not read the file") }
+    }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
@@ -137,7 +146,7 @@ fun ProfileScreen(vm: AppViewModel, onBack: () -> Unit) {
         TopAppBar(
             title = { Text("Sheet profiles", fontWeight = FontWeight.Bold) },
             navigationIcon = {
-                IconButton(onClick = { if (photo != null) reset() else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                IconButton(onClick = { if (photo != null || code != null) reset() else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             },
         )
     }) { pad ->
@@ -145,16 +154,43 @@ fun ProfileScreen(vm: AppViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val f = flat
             val ph = photo
-            if (ph == null) {
-                Text("Teach Lambda your own OMR sheet once, then pick it on the scan screen. Start with a flat, clear photo of a blank sheet.")
-                Button(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    Modifier.fillMaxWidth().height(52.dp)) { Text("Add profile from a photo") }
+            val src = code
+            if (src != null) {
+                Text("Paste your Python code. It must define scan(image_path) and return the answers. numpy, cv2 and PIL are available. Only use code you trust.")
+                OutlinedTextField(name, { name = it }, label = { Text("Profile name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    src, { code = it; error = "" }, label = { Text("Python code") },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    modifier = Modifier.fillMaxWidth().height(360.dp),
+                )
+                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = { openFile.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Choose .py file") }
+                Button(onClick = {
+                    scope.launch {
+                        error = withContext(Dispatchers.Default) {
+                            runCatching { PyOmr.check(ctx, src) }.getOrElse { it.message ?: "Python could not start" }
+                        }
+                        if (error.isEmpty()) {
+                            vm.saveProfile(Profile(editId, name.trim(), 1f, false, 0.5f, 0.008f, emptyList(), src))
+                            reset()
+                        }
+                    }
+                }, enabled = name.isNotBlank() && src.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Save profile") }
+            } else if (ph == null) {
+                Button(onClick = { editId = UUID.randomUUID().toString(); name = ""; code = PyOmr.TEMPLATE },
+                    Modifier.fillMaxWidth().height(52.dp)) { Text("Add profile from Python code") }
+                Text("No code? You can also mark bubbles on a photo of a blank sheet.")
+                OutlinedButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    Modifier.fillMaxWidth()) { Text("Add profile from a photo") }
                 vm.profiles.forEach { p ->
-                    ElevatedCard(Modifier.fillMaxWidth()) {
+                    ElevatedCard(
+                        onClick = { if (p.script.isNotBlank()) { editId = p.id; name = p.name; code = p.script } },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Row(Modifier.padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.name, fontWeight = FontWeight.Bold)
-                                Text("${p.questions} questions", style = MaterialTheme.typography.bodySmall)
+                                Text(if (p.script.isNotBlank()) "Python code, tap to edit" else "${p.questions} questions", style = MaterialTheme.typography.bodySmall)
                             }
                             IconButton(onClick = { vm.deleteProfile(p.id) }) { Icon(Icons.Default.Delete, "Delete ${p.name}") }
                         }

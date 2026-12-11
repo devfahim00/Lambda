@@ -16,6 +16,8 @@ data class Block(val type: String, val x0: Float, val y0: Float, val x1: Float, 
 data class Profile(
     val id: String, val name: String, val aspect: Float, val red: Boolean,
     val fill: Float, val radius: Float, val blocks: List<Block>,
+    /** Python source; when set, it does the detection instead of the blocks. */
+    val script: String = "",
 ) {
     val questions get() = blocks.filter { it.type == "ans" }.sumOf { it.rows }
 }
@@ -31,7 +33,7 @@ class ProfileStore(filesDir: File) {
             Profile(o.getString("id"), o.getString("name"), o.fl("aspect"), o.getBoolean("red"), o.fl("fill"), o.fl("radius"),
                 (0 until a.length()).map { a.getJSONObject(it) }.map {
                     Block(it.getString("type"), it.fl("x0"), it.fl("y0"), it.fl("x1"), it.fl("y1"), it.getInt("rows"), it.getInt("cols"))
-                })
+                }, o.optString("script"))
         }.getOrNull()
     }.sortedBy { it.name }
 
@@ -43,7 +45,7 @@ class ProfileStore(filesDir: File) {
         }
         File(dir, "${p.id}.json").writeText(
             JSONObject().put("id", p.id).put("name", p.name).put("aspect", p.aspect.toDouble()).put("red", p.red)
-                .put("fill", p.fill.toDouble()).put("radius", p.radius.toDouble()).put("blocks", a).toString())
+                .put("fill", p.fill.toDouble()).put("radius", p.radius.toDouble()).put("blocks", a).put("script", p.script).toString())
     }
 
     fun delete(id: String) { File(dir, "$id.json").delete() }

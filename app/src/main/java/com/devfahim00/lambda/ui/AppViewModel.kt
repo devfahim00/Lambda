@@ -16,6 +16,7 @@ import com.devfahim00.lambda.data.ScanResult
 import com.devfahim00.lambda.data.Store
 import com.devfahim00.lambda.scan.ImageLoader
 import com.devfahim00.lambda.scan.Omr
+import com.devfahim00.lambda.scan.PyOmr
 import com.devfahim00.lambda.scan.CustomOmr
 import com.devfahim00.lambda.scan.Profile
 import com.devfahim00.lambda.scan.ProfileStore
@@ -46,7 +47,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val profileStore = ProfileStore(app.filesDir)
     val profiles = mutableStateListOf<Profile>()
 
-    fun saveProfile(p: Profile) { profileStore.save(p); profiles.add(p) }
+    fun saveProfile(p: Profile) { profileStore.save(p); profiles.removeAll { it.id == p.id }; profiles.add(p) }
     fun deleteProfile(id: String) { profileStore.delete(id); profiles.removeAll { it.id == id } }
 
     init {
@@ -99,7 +100,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun runScan(uri: Uri, exam: Exam) = work {
         val bmp = ImageLoader.load(getApplication(), uri)
-        if (profiles.any { it.id == exam.profileId }) ScanState.Adjust(bmp, CustomOmr.detectCorners(bmp))
+        val p = profiles.firstOrNull { it.id == exam.profileId }
+        if (p != null && p.script.isNotBlank()) done(exam, PyOmr.read(getApplication(), bmp, p), false)
+        else if (p != null) ScanState.Adjust(bmp, CustomOmr.detectCorners(bmp))
         else done(exam, try { Omr.scan(bmp, exam.key) } finally { bmp.recycle() }, true)
     }
 

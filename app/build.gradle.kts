@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("com.chaquo.python")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
@@ -12,8 +13,9 @@ android {
         applicationId = "com.devfahim00.lambda"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        versionName = "1.2.0"
     }
 
     buildTypes {
@@ -30,6 +32,17 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.11"
+        pip {
+            install("numpy")
+            install("opencv-python")
+            install("Pillow")
+        }
+    }
 }
 
 dependencies {
