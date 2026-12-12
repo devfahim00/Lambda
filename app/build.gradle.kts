@@ -13,8 +13,8 @@ android {
         applicationId = "com.devfahim00.lambda"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.5.0"
+        versionCode = 8
+        versionName = "1.5.1"
     }
 
     // One APK per ABI. Chaquopy does not work with ABI splits, so these are product flavors.
@@ -22,22 +22,22 @@ android {
     productFlavors {
         create("arm32") {
             dimension = "abi"
-            versionCode = 71
+            versionCode = 81
             ndk { abiFilters += "armeabi-v7a" }
         }
         create("arm64") {
             dimension = "abi"
-            versionCode = 72
+            versionCode = 82
             ndk { abiFilters += "arm64-v8a" }
         }
         create("x86") {
             dimension = "abi"
-            versionCode = 73
+            versionCode = 83
             ndk { abiFilters += "x86" }
         }
         create("x64") {
             dimension = "abi"
-            versionCode = 74
+            versionCode = 84
             ndk { abiFilters += "x86_64" }
         }
     }

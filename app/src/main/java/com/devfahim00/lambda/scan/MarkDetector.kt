@@ -33,7 +33,8 @@ object MarkDetector {
         val side = sqrt(area.toDouble())
     }
 
-    private class Pass(val radius: Int, val ratio: Double)
+    /** radius and ratio set the adaptive threshold; contrast is how dark a mark must be against its paper. */
+    private class Pass(val radius: Int, val ratio: Double, val contrast: Double)
 
     private class Image(val g: IntArray, val w: Int, val h: Int) {
         private val w1 = w + 1
@@ -61,7 +62,7 @@ object MarkDetector {
      * [only] runs a single thresholding pass (0 until [PASSES]), to keep live frames fast.
      */
     fun findOmr(gray: IntArray, w: Int, h: Int, only: Int? = null): FloatArray? {
-        val img = Image(gray, w, h)
+        val img = Image(smooth(gray, w, h), w, h)
         var best: FloatArray? = null
         var bestScore = ENOUGH - 1
         val all = passes(w, h)
@@ -87,7 +88,7 @@ object MarkDetector {
 
     /** Fallback for sheets with unknown layout: the largest sheet-shaped group of 4 equal squares. */
     fun findAny(gray: IntArray, w: Int, h: Int, aspect: Float): FloatArray? {
-        val img = Image(gray, w, h)
+        val img = Image(smooth(gray, w, h), w, h)
         val want = min(aspect, 1f / aspect)
         for (pass in passes(w, h)) {
             var best: FloatArray? = null
@@ -109,11 +110,27 @@ object MarkDetector {
         return null
     }
 
-    const val PASSES = 3
+    /** 3x3 average: closes the dots of a halftone print so that a grey mark stays one solid blob. */
+    private fun smooth(g: IntArray, w: Int, h: Int): IntArray {
+        val row = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            row[i] = g[if (x > 0) i - 1 else i] + g[i] + g[if (x < w - 1) i + 1 else i]
+        }
+        return IntArray(w * h) { (row[if (it >= w) it - w else it] + row[it] + row[if (it < w * (h - 1)) it + w else it]) / 9 }
+    }
+
+    const val PASSES = 5
 
     private fun passes(w: Int, h: Int): List<Pass> {
         val u = max(w, h)
-        return listOf(Pass(u / 24, 0.62), Pass(u / 50, 0.75), Pass(u / 50, 0.87))
+        return listOf(
+            Pass(u / 24, 0.62, 0.72),
+            Pass(u / 110, 0.90, 0.90),
+            Pass(u / 50, 0.75, 0.72),
+            Pass(u / 70, 0.90, 0.90),
+            Pass(u / 50, 0.87, 0.84),
+        )
     }
 
     /** Solid, roughly square dark blobs with light paper around them. */
@@ -167,8 +184,8 @@ object MarkDetector {
                     paper += img.g[y * w + x]
                 }
             }
-            // printed ink is much darker than the paper next to it; grain and texture are not
-            if (light >= 6 && ink * light < paper.toLong() * n * 0.72) out.add(Blob(cx, cy, n))
+            // ink is darker than the paper next to it, grain and texture hardly are
+            if (light >= 6 && ink * light < paper.toLong() * n * pass.contrast) out.add(Blob(cx, cy, n))
         }
         return if (out.size <= MAX_BLOBS) out else out.sortedByDescending { it.area }.take(MAX_BLOBS)
     }
@@ -290,7 +307,7 @@ object MarkDetector {
             if (px !in 0 until w || py !in 0 until h) return -1.0
             return img.g[py * w + px] / img.mean(px, py, radius)
         }
-        val limit = min(0.9, pass.ratio + 0.05)
+        val limit = min(0.92, pass.ratio + 0.05)
         // quick rejection: most wrong quads have no ink at all where a few side marks should be
         var quick = 0
         for (row in 1 until 20 step 4) {
@@ -324,7 +341,7 @@ object MarkDetector {
         val wide = max(w, h) / 14
         fun solid(x: Float, y: Float, paperX: Float, paperY: Float): Int {
             val ink = value(x, y, wide)
-            return if (ink >= 0 && value(paperX, paperY, wide) > ink * 1.25) 2 else 0
+            return if (ink >= 0 && value(paperX, paperY, wide) > ink * 1.18) 2 else 0
         }
         return hits +
             solid(48f, 29f, 48f, 17f) +
