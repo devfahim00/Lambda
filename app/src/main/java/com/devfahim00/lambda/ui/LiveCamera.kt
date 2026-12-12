@@ -38,16 +38,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.devfahim00.lambda.scan.CornerMarks
+import com.devfahim00.lambda.scan.MarkDetector
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.max
-import kotlin.math.min
 
-/** Full screen camera: finds the 4 corner marks live and takes the photo once they hold still. */
+/**
+ * Full screen camera: finds the 4 corner marks anywhere in the frame and takes the photo by itself.
+ * [customAspect] is set for custom sheet profiles (width / height of their marks).
+ */
 @Composable
-fun LiveCamera(sheetAspect: Float, onCaptured: (Uri) -> Unit, onClose: () -> Unit) {
+fun LiveCamera(customAspect: Float?, onCaptured: (Uri) -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val activity = ctx as ComponentActivity
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
@@ -62,7 +63,7 @@ fun LiveCamera(sheetAspect: Float, onCaptured: (Uri) -> Unit, onClose: () -> Uni
 
     Box(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
         if (granted) {
-            CameraContent(activity, sheetAspect, onCaptured)
+            CameraContent(activity, customAspect, onCaptured)
         } else {
             Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Camera permission is needed for live scanning. If the button does nothing, allow it in the phone's app settings.", color = Color.White, textAlign = TextAlign.Center)
@@ -74,7 +75,7 @@ fun LiveCamera(sheetAspect: Float, onCaptured: (Uri) -> Unit, onClose: () -> Uni
 }
 
 @Composable
-private fun BoxScope.CameraContent(activity: ComponentActivity, sheetAspect: Float, onCaptured: (Uri) -> Unit) {
+private fun BoxScope.CameraContent(activity: ComponentActivity, customAspect: Float?, onCaptured: (Uri) -> Unit) {
     var auto by remember { mutableStateOf(true) }
     var torch by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
@@ -115,33 +116,31 @@ private fun BoxScope.CameraContent(activity: ComponentActivity, sheetAspect: Flo
         var disposed = false
         var provider: ProcessCameraProvider? = null
         val future = ProcessCameraProvider.getInstance(activity)
-        var steady = 0
         var last: FloatArray? = null
-        var lastRun = 0L
+        var pass = 0
+        var misses = 0
+        val started = SystemClock.elapsedRealtime()
 
         fun analyze(image: ImageProxy) {
             try {
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastRun < 150) return
-                lastRun = now
                 val raw = image.toBitmap()
                 val m = Matrix().apply { postRotate(image.imageInfo.rotationDegrees.toFloat()) }
                 val up = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
-                val w = 720
-                val h = up.height * w / up.width
-                val small = Bitmap.createScaledBitmap(up, w, h, true)
-                var q = CornerMarks.find(small)
-                if (q != null) {
-                    val top = hypot(q[2] - q[0], q[3] - q[1])
-                    val left = hypot(q[6] - q[0], q[7] - q[1])
-                    val ratio = min(top, left) / max(top, left)
-                    if (abs(ratio - min(sheetAspect, 1f / sheetAspect)) > 0.12f) q = null
+                // one threshold per frame; stay with the one that works
+                var q = CornerMarks.findOmr(up, pass)
+                if (q == null && customAspect != null) q = CornerMarks.findAny(up, customAspect)
+                if (q == null) {
+                    // keep the last quad over one bad frame so that a single flicker does not restart
+                    if (++misses > MarkDetector.PASSES) last = null
+                    pass++
                 }
                 val prev = last
-                steady = if (q != null && prev != null && (0 until 8).all { abs(q[it] - prev[it]) < w * 0.015f }) steady + 1 else 0
-                last = q
-                val points = q?.let { c -> List(4) { Offset(c[it * 2] / w, c[it * 2 + 1] / h) } }
-                val ready = steady >= 5
+                // two sightings at about the same place = the hand is steady enough
+                val still = q != null && prev != null && (0 until 8).all { abs(q[it] - prev[it]) < up.width * 0.03f }
+                if (q != null) { last = q; misses = 0 }
+                val points = q?.let { c -> List(4) { Offset(c[it * 2] / up.width, c[it * 2 + 1] / up.height) } }
+                // let focus and exposure settle right after opening
+                val ready = still && SystemClock.elapsedRealtime() - started > 700
                 main.execute {
                     if (disposed) return@execute
                     quad = points
@@ -201,7 +200,7 @@ private fun BoxScope.CameraContent(activity: ComponentActivity, sheetAspect: Flo
 
     Column(Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            if (capturing) "Capturing…" else if (quad != null) "Sheet found, hold still" else "Fit all 4 corner squares in the frame",
+            if (capturing) "Capturing…" else if (quad != null) "4 corners found" else "Keep all 4 corner squares visible",
             color = Color.White,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

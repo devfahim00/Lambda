@@ -71,7 +71,9 @@ object CustomOmr {
     }
 
     /** Best guess for the 4 corners: square corner marks, else the bright paper outline, else the image edges. */
-    fun detectCorners(src: Bitmap): FloatArray {
+    fun detectCorners(src: Bitmap, aspect: Float = 0.69f): FloatArray {
+        // corner marks first; they work on any background
+        (CornerMarks.findOmr(src) ?: CornerMarks.findAny(src, aspect))?.let { return it }
         val w = 600
         val h = (src.height * w.toFloat() / src.width).roundToInt()
         val small = Bitmap.createScaledBitmap(src, w, h, true)
@@ -113,9 +115,8 @@ object CustomOmr {
                 quad = FloatArray(8) { val e = ext[it / 2]; (if (it % 2 == 0) e % w else e / w).toFloat() }
             }
         }
-        val marks = CornerMarks.find(small)
         small.recycle()
-        return (marks ?: quad).map { it * s }.toFloatArray()
+        return quad.map { it * s }.toFloatArray()
     }
 
     fun read(src: Bitmap, corners: FloatArray, p: Profile, key: String): OmrOutput {

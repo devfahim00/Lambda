@@ -104,7 +104,8 @@ fun ScanScreen(vm: AppViewModel, examId: String, onBack: () -> Unit) {
     fun launchCamera() { showCamera = true }
 
     if (showCamera) {
-        val aspect = vm.profiles.firstOrNull { it.id == exam.profileId }?.aspect ?: 0.69f
+        // null = only the OMR-100 sheet; a custom profile may use another layout
+        val aspect = vm.profiles.firstOrNull { it.id == exam.profileId }?.aspect
         LiveCamera(aspect, onCaptured = { showCamera = false; vm.runScan(it, exam) }, onClose = { showCamera = false })
         return
     }

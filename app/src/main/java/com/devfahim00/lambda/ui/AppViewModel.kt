@@ -23,6 +23,7 @@ import com.devfahim00.lambda.data.ScanResult
 import com.devfahim00.lambda.data.Store
 import com.devfahim00.lambda.scan.ImageLoader
 import com.devfahim00.lambda.scan.PyOmr
+import com.devfahim00.lambda.scan.CornerMarks
 import com.devfahim00.lambda.scan.CustomOmr
 import com.devfahim00.lambda.scan.Profile
 import com.devfahim00.lambda.scan.ProfileStore
@@ -161,8 +162,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val bmp = ImageLoader.load(getApplication(), uri)
         val p = profiles.firstOrNull { it.id == exam.profileId }
         if (p != null && p.script.isNotBlank()) done(exam, PyOmr.read(getApplication(), bmp, p, exam.key.take(exam.count)))
-        else if (p != null) ScanState.Adjust(bmp, CustomOmr.detectCorners(bmp))
-        else done(exam, PyOmr.readBuiltIn(getApplication(), bmp, exam.key.take(exam.count)))
+        else if (p != null) ScanState.Adjust(bmp, CustomOmr.detectCorners(bmp, p.aspect))
+        else done(exam, PyOmr.readBuiltIn(getApplication(), CornerMarks.flattenOmr(bmp) ?: bmp, exam.key.take(exam.count)))
     }
 
     fun readCustom(photo: Bitmap, corners: FloatArray, exam: Exam) = work {
