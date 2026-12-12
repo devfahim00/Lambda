@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 
 /** The processed sheet with the obtained marks written above it, and saving it to the device. */
 object ResultImage {
-    fun stamp(sheet: Bitmap, r: ScanResult, title: String): Bitmap {
+    fun stamp(sheet: Bitmap, r: ScanResult, title: String, name: String? = null): Bitmap {
         val w = max(sheet.width, 1000)
         val u = w / 1000f
         val head = (170 * u).roundToInt()
@@ -43,7 +43,7 @@ object ResultImage {
 
         val tp = paint(34f, ink, true)
         c.drawText(TextUtils.ellipsize(title, tp, 640 * u, TextUtils.TruncateAt.END).toString(), 28 * u, 52 * u, tp)
-        val ids = "Roll: ${r.roll.ifBlank { "-" }}    Reg: ${r.reg.ifBlank { "-" }}"
+        val ids = (name?.let { "$it    " } ?: "") + "Roll: ${r.roll.ifBlank { "-" }}    Reg: ${r.reg.ifBlank { "-" }}"
         val ip = paint(26f, ink)
         c.drawText(TextUtils.ellipsize(ids, ip, 640 * u, TextUtils.TruncateAt.END).toString(), 28 * u, 98 * u, ip)
         val stats = if (r.total > 0) {

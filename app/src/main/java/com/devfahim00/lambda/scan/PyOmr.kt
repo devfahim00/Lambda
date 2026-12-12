@@ -24,6 +24,11 @@ def scan(image_path):
         return Python.getInstance().getModule("runner")
     }
 
+    fun warmUp(ctx: Context) {
+        runner(ctx)
+        Python.getInstance().getModule("builtin_omr")
+    }
+
     fun check(ctx: Context, code: String): String = runner(ctx).callAttr("check", code).toString()
 
     /** The bundled OMR-100 reader (builtin_omr.py, shipped compiled, not editable). */

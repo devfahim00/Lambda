@@ -13,16 +13,40 @@ android {
         applicationId = "com.devfahim00.lambda"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.4.0"
+    }
+
+    // One APK per ABI. Chaquopy does not work with ABI splits, so these are product flavors.
+    flavorDimensions += "abi"
+    productFlavors {
+        create("arm32") {
+            dimension = "abi"
+            versionCode = 61
+            ndk { abiFilters += "armeabi-v7a" }
+        }
+        create("arm64") {
+            dimension = "abi"
+            versionCode = 62
+            ndk { abiFilters += "arm64-v8a" }
+        }
+    }
+
+    // CI passes the release key through the environment; local builds fall back to the debug key.
+    val keystore: String? = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEY_PASSWORD")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the APK is directly installable.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
         }
     }
     compileOptions {
@@ -56,4 +80,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
 }

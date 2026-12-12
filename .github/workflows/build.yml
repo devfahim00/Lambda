@@ -27,7 +27,19 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Build release APK
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::KEYSTORE_BASE64 secret is missing"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build release APKs
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
           gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log || {
@@ -36,12 +48,16 @@ jobs:
             exit 1
           }
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk Lambda.apk
+      - name: Collect APKs
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/arm64/release/app-arm64-release.apk "Lambda-$VERSION-arm64-v8a.apk"
+          cp app/build/outputs/apk/arm32/release/app-arm32-release.apk "Lambda-$VERSION-armeabi-v7a.apk"
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0
-          name: Lambda 1.3.0
-          files: Lambda.apk
+          tag_name: v${{ env.VERSION }}
+          name: Lambda ${{ env.VERSION }}
+          files: Lambda-*.apk

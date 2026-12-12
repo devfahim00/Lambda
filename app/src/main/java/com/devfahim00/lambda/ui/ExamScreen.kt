@@ -89,6 +89,7 @@ fun ExamScreen(
     onBack: () -> Unit,
     onScan: (String) -> Unit,
     onOpenResult: (String) -> Unit,
+    onMerit: (String) -> Unit,
 ) {
     val exam = vm.exam(id)
     if (exam == null) {
@@ -167,7 +168,7 @@ fun ExamScreen(
             when (tab) {
                 0 -> QuestionsTab(exam, vm)
                 1 -> KeyTab(exam, vm)
-                else -> ResultsTab(exam, vm, onOpenResult)
+                else -> ResultsTab(exam, vm, onOpenResult) { onMerit(exam.id) }
             }
         }
     }
@@ -461,7 +462,7 @@ private fun KeyTab(exam: Exam, vm: AppViewModel) {
 // ------------------------------------------------------------------ Results
 
 @Composable
-private fun ResultsTab(exam: Exam, vm: AppViewModel, onOpen: (String) -> Unit) {
+private fun ResultsTab(exam: Exam, vm: AppViewModel, onOpen: (String) -> Unit, onMerit: () -> Unit) {
     val ctx = LocalContext.current
     val list = vm.resultsFor(exam.id)
     val df = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
@@ -470,11 +471,12 @@ private fun ResultsTab(exam: Exam, vm: AppViewModel, onOpen: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (list.isNotEmpty()) {
+            item { FilledTonalButton(onClick = onMerit, modifier = Modifier.fillMaxWidth()) { Text("Merit list") } }
             item {
                 OutlinedButton(onClick = {
-                    val sb = StringBuilder("Roll,Registration,Correct,Wrong,Blank,Multiple,Marks,Total,Scanned at\n")
+                    val sb = StringBuilder("Name,Roll,Registration,Correct,Wrong,Blank,Multiple,Marks,Total,Scanned at\n")
                     list.sortedBy { it.roll }.forEach {
-                        sb.append("${it.roll},${it.reg},${it.correct},${it.wrong},${it.blank},${it.multi},${Scoring.fmt(it.marks)},${it.total},\"${df.format(Date(it.time))}\"\n")
+                        sb.append("${com.devfahim00.lambda.data.Csv.cell(vm.studentIndex.find(it.roll, it.reg)?.name.orEmpty())},${it.roll},${it.reg},${it.correct},${it.wrong},${it.blank},${it.multi},${Scoring.fmt(it.marks)},${it.total},\"${df.format(Date(it.time))}\"\n")
                     }
                     val f = File(ctx.cacheDir, "${safeName(exam.title)}_results.csv")
                     f.writeText(sb.toString())
@@ -495,8 +497,8 @@ private fun ResultsTab(exam: Exam, vm: AppViewModel, onOpen: (String) -> Unit) {
             ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Roll ${r.roll}", fontWeight = FontWeight.Bold)
-                        Text("Reg ${r.reg}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(vm.studentIndex.find(r.roll, r.reg)?.name ?: "Roll ${r.roll}", fontWeight = FontWeight.Bold)
+                        Text("Roll ${r.roll}  ·  Reg ${r.reg}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(df.format(Date(r.time)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Column(horizontalAlignment = Alignment.End) {

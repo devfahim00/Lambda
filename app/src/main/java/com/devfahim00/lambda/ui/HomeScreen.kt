@@ -46,6 +46,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,8 +64,18 @@ import com.devfahim00.lambda.data.Codec
 import com.devfahim00.lambda.data.ImportException
 
 @Composable
-fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onProfiles: () -> Unit) {
+fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onProfiles: () -> Unit, onStudents: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showBackup by remember { mutableStateOf(false) }
+    var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { vm.exportBackup(it) } } }
+            toast(ctx, if (r.isSuccess) "Backup saved" else "Backup failed: ${r.exceptionOrNull()?.message}")
+        }
+    }
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoreUri = it }
     var showNew by remember { mutableStateOf(false) }
     var showImport by remember { mutableStateOf(false) }
     var showSheet by remember { mutableStateOf(false) }
@@ -109,8 +123,8 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onProfiles: () -> Uni
                     }
                     Row {
                         Stat("${vm.exams.size}", "Exams", Modifier.weight(1f))
-                        Stat("${vm.results.size}", "Sheets scanned", Modifier.weight(1f))
-                        Stat("${vm.profiles.size + 1}", "Sheet types", Modifier.weight(1f))
+                        Stat("${vm.results.size}", "Scanned", Modifier.weight(1f))
+                        Stat("${vm.students.size}", "Students", Modifier.weight(1f))
                     }
                 }
             }
@@ -119,6 +133,12 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onProfiles: () -> Uni
                     QuickTile(R.drawable.ic_upload, "Import JSON", Modifier.weight(1f)) { showImport = true }
                     QuickTile(R.drawable.ic_doc, "Print sheet", Modifier.weight(1f)) { showSheet = true }
                     QuickTile(R.drawable.ic_camera, "Custom sheets", Modifier.weight(1f), onProfiles)
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickTile(R.drawable.ic_key, "Students", Modifier.weight(1f), onStudents)
+                    QuickTile(R.drawable.ic_upload, "Backup / Restore", Modifier.weight(1f)) { showBackup = true }
                 }
             }
             if (vm.exams.isNotEmpty()) item { Text("Your exams", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
@@ -156,6 +176,42 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onProfiles: () -> Uni
                 }
             }
         }
+    }
+
+    if (showBackup) {
+        AlertDialog(
+            onDismissRequest = { showBackup = false },
+            title = { Text("Backup / Restore") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("One zip file with all exams, results, scanned images, students and custom sheets. It contains phone numbers, so keep it safe.")
+                    FilledTonalButton(onClick = { showBackup = false; exportBackup.launch("Lambda_backup.zip") }, modifier = Modifier.fillMaxWidth()) { Text("Export backup") }
+                    OutlinedButton(
+                        onClick = { showBackup = false; pickBackup.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Restore from backup") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showBackup = false }) { Text("Close") } },
+        )
+    }
+
+    restoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text("Restore this backup?") },
+            text = { Text("Items with the same id are replaced, the rest is kept. Custom sheets can contain Python code that runs on your phone, so only restore your own backups.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    restoreUri = null
+                    scope.launch {
+                        val r = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { vm.restoreBackup(it) } }
+                        toast(ctx, if (r.isSuccess) "Backup restored" else "Restore failed: ${r.exceptionOrNull()?.message}")
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } },
+        )
     }
 
     if (showNew) {

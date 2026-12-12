@@ -3,13 +3,20 @@ package com.devfahim00.lambda.ui
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.devfahim00.lambda.data.Backup
 import com.devfahim00.lambda.data.Codec
+import com.devfahim00.lambda.data.Csv
+import com.devfahim00.lambda.data.Student
+import com.devfahim00.lambda.data.StudentIds
+import com.devfahim00.lambda.data.StudentIndex
+import com.devfahim00.lambda.data.StudentStore
 import com.devfahim00.lambda.data.Exam
 import com.devfahim00.lambda.data.Scoring
 import com.devfahim00.lambda.data.ScanResult
@@ -24,7 +31,10 @@ import com.devfahim00.lambda.scan.OmrException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 
 sealed interface ScanState {
@@ -49,10 +59,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveProfile(p: Profile) { profileStore.save(p); profiles.removeAll { it.id == p.id }; profiles.add(p) }
     fun deleteProfile(id: String) { profileStore.delete(id); profiles.removeAll { it.id == id } }
 
+    private val studentStore = StudentStore(app.filesDir)
+    val students = mutableStateListOf<Student>()
+    val studentIndex by derivedStateOf { StudentIndex(students.toList()) }
+
+    fun saveStudent(s: Student) {
+        studentStore.save(s)
+        val i = students.indexOfFirst { it.id == s.id }
+        if (i >= 0) students[i] = s else students.add(s)
+    }
+
+    fun deleteStudent(id: String) { studentStore.delete(id); students.removeAll { it.id == id } }
+
+    /** Adds or updates (same roll) students from CSV; blank roll / registration are generated. */
+    fun importStudents(text: String): String {
+        val rows = Csv.parse(text)
+        val head = rows.firstOrNull()?.map { it.trim().lowercase() } ?: return "The file is empty"
+        if ("name" !in head) return "The first row must have a 'name' column"
+        var done = 0
+        var skipped = 0
+        rows.drop(1).forEach { row ->
+            fun v(k: String) = head.indexOf(k).let { if (it < 0) "" else row.getOrElse(it) { "" }.trim() }
+            val roll = v("roll")
+            val old = students.firstOrNull { roll.isNotEmpty() && it.roll == roll }
+            val s = (old ?: Student()).copy(
+                name = v("name"),
+                roll = roll.ifEmpty { StudentIds.nextRoll(students, results) },
+                reg = v("registration").ifEmpty { old?.reg ?: StudentIds.nextReg(students, results) },
+                phone = v("phone"), parentPhone = v("parent_phone"), batch = v("batch"), address = v("address"), note = v("note"),
+            )
+            if (StudentIds.check(s, students) == null) { saveStudent(s); done++ } else skipped++
+        }
+        return "$done students imported" + if (skipped > 0) ", $skipped rows skipped" else ""
+    }
+
+    fun exportBackup(out: OutputStream) = Backup.export(getApplication<Application>().filesDir, out)
+
+    suspend fun restoreBackup(input: InputStream): Int {
+        val app = getApplication<Application>()
+        val n = withContext(Dispatchers.IO) { Backup.restore(app.filesDir, File(app.cacheDir, "restore"), input) }
+        reload()
+        return n
+    }
+
+    private fun reload() {
+        profiles.clear(); profiles.addAll(profileStore.load())
+        students.clear(); students.addAll(studentStore.load())
+        exams.clear(); exams.addAll(store.loadExams().sortedByDescending { it.updatedAt })
+        results.clear(); results.addAll(store.loadResults().sortedByDescending { it.time })
+    }
+
     init {
-        profiles.addAll(profileStore.load())
-        exams.addAll(store.loadExams().sortedByDescending { it.updatedAt })
-        results.addAll(store.loadResults().sortedByDescending { it.time })
+        // load Python, OpenCV and the reader now, so the first scan does not wait for them
+        viewModelScope.launch(Dispatchers.IO) { runCatching { PyOmr.warmUp(app) } }
+        reload()
     }
 
     fun exam(id: String) = exams.firstOrNull { it.id == id }

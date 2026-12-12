@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +76,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.FileProvider
 import com.devfahim00.lambda.R
 import com.devfahim00.lambda.data.ScanResult
 import com.devfahim00.lambda.data.Scoring
@@ -83,7 +83,6 @@ import com.devfahim00.lambda.scan.ResultImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 @Composable
 fun ScanScreen(vm: AppViewModel, examId: String, onBack: () -> Unit) {
@@ -98,19 +97,16 @@ fun ScanScreen(vm: AppViewModel, examId: String, onBack: () -> Unit) {
         onDispose { vm.resetScan() }
     }
 
-    var camUri by remember { mutableStateOf<Uri?>(null) }
-    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) camUri?.let { vm.runScan(it, exam) }
-    }
+    var showCamera by rememberSaveable { mutableStateOf(false) }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.runScan(uri, exam)
     }
-    fun launchCamera() {
-        val dir = File(ctx.cacheDir, "images").apply { mkdirs() }
-        val f = File(dir, "scan_${System.currentTimeMillis()}.jpg")
-        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
-        camUri = uri
-        takePicture.launch(uri)
+    fun launchCamera() { showCamera = true }
+
+    if (showCamera) {
+        val aspect = vm.profiles.firstOrNull { it.id == exam.profileId }?.aspect ?: 0.69f
+        LiveCamera(aspect, onCaptured = { showCamera = false; vm.runScan(it, exam) }, onClose = { showCamera = false })
+        return
     }
 
     Scaffold(
@@ -160,7 +156,7 @@ fun ScanScreen(vm: AppViewModel, examId: String, onBack: () -> Unit) {
                         }
                     }
                     Button(onClick = { launchCamera() }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
-                        Ic(R.drawable.ic_camera); Spacer(Modifier.width(10.dp)); Text("Take photo", style = MaterialTheme.typography.titleMedium)
+                        Ic(R.drawable.ic_camera); Spacer(Modifier.width(10.dp)); Text("Live camera", style = MaterialTheme.typography.titleMedium)
                     }
                     FilledTonalButton(
                         onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -196,6 +192,7 @@ fun ScanScreen(vm: AppViewModel, examId: String, onBack: () -> Unit) {
                 is ScanState.Done -> {
                     ResultView(
                         title = exam.title,
+                        name = vm.studentIndex.find(s.result.roll, s.result.reg)?.name,
                         r = s.result, image = s.image, info = s.info,
                         editable = true, onEditIds = { roll, reg -> vm.editScanIds(roll, reg) },
                     )
@@ -234,7 +231,7 @@ fun SavedResultScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-            ResultView(title = vm.exam(r.examId)?.title.orEmpty(), r = r, image = img, info = null, editable = false, onEditIds = { _, _ -> })
+            ResultView(title = vm.exam(r.examId)?.title.orEmpty(), name = vm.studentIndex.find(r.roll, r.reg)?.name, r = r, image = img, info = null, editable = false, onEditIds = { _, _ -> })
         }
     }
     if (confirm) {
@@ -250,6 +247,7 @@ fun SavedResultScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 @Composable
 fun ResultView(
     title: String,
+    name: String?,
     r: ScanResult,
     image: Bitmap?,
     info: String?,
@@ -259,7 +257,7 @@ fun ResultView(
     var zoom by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val stamped = remember(image, r.roll, r.reg, title) { image?.let { ResultImage.stamp(it, r, title) } }
+    val stamped = remember(image, r.roll, r.reg, title, name) { image?.let { ResultImage.stamp(it, r, title, name) } }
     val pickTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
         if (uri != null && stamped != null) scope.launch {
             val res = withContext(Dispatchers.IO) { runCatching { ResultImage.write(ctx, stamped, uri) } }
@@ -298,6 +296,8 @@ fun ResultView(
                 }
             }
         }
+
+        name?.let { Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
 
         // roll / registration
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.large) {
