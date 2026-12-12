@@ -113,7 +113,7 @@ object CustomOmr {
                 quad = FloatArray(8) { val e = ext[it / 2]; (if (it % 2 == 0) e % w else e / w).toFloat() }
             }
         }
-        val marks = Omr.cornerMarks(small)
+        val marks = CornerMarks.find(small)
         small.recycle()
         return (marks ?: quad).map { it * s }.toFloatArray()
     }
@@ -184,6 +184,6 @@ object CustomOmr {
                 if (b.type == "roll") roll = digits else reg = digits
             }
         }
-        return OmrOutput(ans.toString().padEnd(100, '-').take(100), roll, reg, p.name, 0, 0, img)
+        return OmrOutput(ans.toString().padEnd(100, '-').take(100), roll, reg, p.name, img)
     }
 }

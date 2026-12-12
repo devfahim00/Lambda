@@ -3,7 +3,10 @@
 OMR scanner and MCQ question-paper maker for Android (Kotlin, Jetpack Compose).
 
 - Scan the 100-question OMR-100 A4 sheet (red or black & white print) from the camera or gallery
-- Import a question paper from JSON (each question can carry its answer), edit it in the app, export it as a PDF
+- The OMR-100 reader is a bundled Python script (not viewable or editable in the app)
+- Save the processed sheet image, with obtained marks written on it, to the device
+- Export a PDF as question only, answer key only, or question + key
+- Import a question paper from JSON (each question can carry its answer), edit it in the app
 - Save the answer key by hand, paste it, or take it from the JSON
 - Roll and registration number are read from the sheet; marks, negative marking, per-sheet results, CSV export
 - Custom sheet profiles: calibrate your own OMR sheet from a photo (up to 100 questions, 2-4 options)

@@ -13,9 +13,9 @@ android {
         applicationId = "com.devfahim00.lambda"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
+        versionCode = 5
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        versionName = "1.2.1"
+        versionName = "1.3.0"
     }
 
     buildTypes {

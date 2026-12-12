@@ -42,8 +42,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -74,6 +74,7 @@ import com.devfahim00.lambda.data.MAX_Q
 import com.devfahim00.lambda.data.Question
 import com.devfahim00.lambda.data.Scoring
 import com.devfahim00.lambda.pdf.PdfExporter
+import com.devfahim00.lambda.pdf.PdfMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,16 +102,16 @@ fun ExamScreen(
     var showEdit by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showPdf by remember { mutableStateOf(false) }
-    var pdfWithKey by remember { mutableStateOf(true) }
+    var pdfMode by remember { mutableStateOf(PdfMode.BOTH) }
 
     fun writePdf(file: File) {
-        file.outputStream().use { PdfExporter.write(exam, pdfWithKey, it) }
+        file.outputStream().use { PdfExporter.write(exam, pdfMode, it) }
     }
 
     val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) scope.launch {
             val r = withContext(Dispatchers.IO) {
-                runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { PdfExporter.write(exam, pdfWithKey, it) } }
+                runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { PdfExporter.write(exam, pdfMode, it) } }
             }
             toast(ctx, if (r.isSuccess) "PDF saved" else "Could not save PDF: ${r.exceptionOrNull()?.message}")
         }
@@ -124,7 +125,11 @@ fun ExamScreen(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     IconButton(onClick = {
-                        if (exam.questions.isEmpty()) toast(ctx, "Add questions first (or import JSON)") else showPdf = true
+                        when {
+                            exam.questions.isNotEmpty() -> showPdf = true
+                            exam.keyed > 0 -> { pdfMode = PdfMode.KEY; showPdf = true }
+                            else -> toast(ctx, "Add questions or an answer key first")
+                        }
                     }) { Ic(R.drawable.ic_doc) }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
@@ -182,26 +187,28 @@ fun ExamScreen(
     if (showPdf) {
         AlertDialog(
             onDismissRequest = { showPdf = false },
-            title = { Text("Export question paper") },
+            title = { Text("Export PDF") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("${exam.questions.size} questions, two-column A4 PDF.", style = MaterialTheme.typography.bodyMedium)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Answer key page", fontWeight = FontWeight.SemiBold)
-                            Text("Adds the key at the end", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (m in PdfMode.values()) {
+                        val enabled = m == PdfMode.KEY || exam.questions.isNotEmpty()
+                        Row(
+                            Modifier.fillMaxWidth().clickable(enabled = enabled) { pdfMode = m },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = pdfMode == m, onClick = { pdfMode = m }, enabled = enabled)
+                            Text(m.label, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
                         }
-                        Switch(pdfWithKey, { pdfWithKey = it })
                     }
                     FilledTonalButton(
-                        onClick = { showPdf = false; savePdf.launch("${safeName(exam.title)}.pdf") },
+                        onClick = { showPdf = false; savePdf.launch("${safeName(exam.title)}_${pdfMode.suffix}.pdf") },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Save to device") }
                     OutlinedButton(
                         onClick = {
                             showPdf = false
                             scope.launch {
-                                val f = File(ctx.cacheDir, "${safeName(exam.title)}.pdf")
+                                val f = File(ctx.cacheDir, "${safeName(exam.title)}_${pdfMode.suffix}.pdf")
                                 val r = withContext(Dispatchers.IO) { runCatching { writePdf(f) } }
                                 if (r.isSuccess) shareFile(ctx, f, "application/pdf") else toast(ctx, "PDF failed: ${r.exceptionOrNull()?.message}")
                             }

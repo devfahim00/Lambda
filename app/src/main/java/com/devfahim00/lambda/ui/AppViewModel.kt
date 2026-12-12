@@ -15,7 +15,6 @@ import com.devfahim00.lambda.data.Scoring
 import com.devfahim00.lambda.data.ScanResult
 import com.devfahim00.lambda.data.Store
 import com.devfahim00.lambda.scan.ImageLoader
-import com.devfahim00.lambda.scan.Omr
 import com.devfahim00.lambda.scan.PyOmr
 import com.devfahim00.lambda.scan.CustomOmr
 import com.devfahim00.lambda.scan.Profile
@@ -101,14 +100,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun runScan(uri: Uri, exam: Exam) = work {
         val bmp = ImageLoader.load(getApplication(), uri)
         val p = profiles.firstOrNull { it.id == exam.profileId }
-        if (p != null && p.script.isNotBlank()) done(exam, PyOmr.read(getApplication(), bmp, p, exam.key.take(exam.count)), false)
+        if (p != null && p.script.isNotBlank()) done(exam, PyOmr.read(getApplication(), bmp, p, exam.key.take(exam.count)))
         else if (p != null) ScanState.Adjust(bmp, CustomOmr.detectCorners(bmp))
-        else done(exam, try { Omr.scan(bmp, exam.key) } finally { bmp.recycle() }, true)
+        else done(exam, PyOmr.readBuiltIn(getApplication(), bmp, exam.key.take(exam.count)))
     }
 
     fun readCustom(photo: Bitmap, corners: FloatArray, exam: Exam) = work {
         val p = profiles.first { it.id == exam.profileId }
-        done(exam, CustomOmr.read(photo, corners, p, exam.key), false)
+        done(exam, CustomOmr.read(photo, corners, p, exam.key))
     }
 
     private fun work(block: () -> ScanState) {
@@ -127,7 +126,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun done(exam: Exam, out: OmrOutput, builtIn: Boolean): ScanState {
+    private fun done(exam: Exam, out: OmrOutput): ScanState {
         val sc = Scoring.score(out.answers, exam.key, exam.count, exam.negative)
         val res = ScanResult(
             id = UUID.randomUUID().toString(), examId = exam.id,
@@ -135,7 +134,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             correct = sc.correct, wrong = sc.wrong, blank = sc.blank, multi = sc.multi, total = sc.total,
             marks = sc.marks, wrongList = sc.wrongList, time = System.currentTimeMillis(), image = null,
         )
-        val info = if (builtIn) "${out.mode} mode, ${out.sideMarks}/40 side marks, rotated ${out.rotation} deg" else "Profile: ${out.mode}"
+        val info = "Sheet: ${out.mode}"
         return ScanState.Done(res, out.debug, info)
     }
 

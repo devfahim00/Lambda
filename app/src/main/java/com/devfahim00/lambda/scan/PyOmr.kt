@@ -26,12 +26,19 @@ def scan(image_path):
 
     fun check(ctx: Context, code: String): String = runner(ctx).callAttr("check", code).toString()
 
-    fun read(ctx: Context, photo: Bitmap, p: Profile, key: String): OmrOutput {
+    /** The bundled OMR-100 reader (builtin_omr.py, shipped compiled, not editable). */
+    fun readBuiltIn(ctx: Context, photo: Bitmap, key: String): OmrOutput =
+        run(ctx, photo, "Lambda OMR-100") { input, debug -> runner(ctx).callAttr("run_builtin", input, debug, key) }
+
+    fun read(ctx: Context, photo: Bitmap, p: Profile, key: String): OmrOutput =
+        run(ctx, photo, p.name) { input, debug -> runner(ctx).callAttr("run", p.script, input, debug, key) }
+
+    private fun run(ctx: Context, photo: Bitmap, name: String, call: (String, String) -> com.chaquo.python.PyObject): OmrOutput {
         val input = File(ctx.cacheDir, "py_input.jpg")
         input.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }
         val debug = File(ctx.cacheDir, "py_debug.jpg").apply { delete() }
-        val o = JSONObject(runner(ctx).callAttr("run", p.script, input.absolutePath, debug.absolutePath, key).toString())
+        val o = JSONObject(call(input.absolutePath, debug.absolutePath).toString())
         val image = o.getString("debug").takeIf { it.isNotEmpty() }?.let { BitmapFactory.decodeFile(it) } ?: photo
-        return OmrOutput(o.getString("answers"), o.getString("roll"), o.getString("reg"), p.name, 0, 0, image)
+        return OmrOutput(o.getString("answers"), o.getString("roll"), o.getString("reg"), name, image)
     }
 }

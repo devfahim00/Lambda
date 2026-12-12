@@ -33,7 +33,16 @@ def _mark(v):
 def run(code, image_path, debug_path, key=""):
     ns = {"__name__": "omr_profile"}
     exec(compile(code, "profile.py", "exec"), ns)
-    fn = ns["scan"]
+    return _call(ns["scan"], image_path, debug_path, key)
+
+
+def run_builtin(image_path, debug_path, key=""):
+    """The bundled Lambda OMR-100 reader. Not shown or editable in the app."""
+    import builtin_omr
+    return _call(builtin_omr.scan, image_path, debug_path, key)
+
+
+def _call(fn, image_path, debug_path, key):
     params = inspect.signature(fn).parameters
     extra = {}
     if "key" in params:

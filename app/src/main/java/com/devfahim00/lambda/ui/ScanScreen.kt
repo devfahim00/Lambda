@@ -4,6 +4,7 @@ package com.devfahim00.lambda.ui
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +57,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +79,9 @@ import androidx.core.content.FileProvider
 import com.devfahim00.lambda.R
 import com.devfahim00.lambda.data.ScanResult
 import com.devfahim00.lambda.data.Scoring
+import com.devfahim00.lambda.scan.ResultImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -191,6 +195,7 @@ fun ScanScreen(vm: AppViewModel, examId: String, onBack: () -> Unit) {
 
                 is ScanState.Done -> {
                     ResultView(
+                        title = exam.title,
                         r = s.result, image = s.image, info = s.info,
                         editable = true, onEditIds = { roll, reg -> vm.editScanIds(roll, reg) },
                     )
@@ -229,7 +234,7 @@ fun SavedResultScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-            ResultView(r = r, image = img, info = null, editable = false, onEditIds = { _, _ -> })
+            ResultView(title = vm.exam(r.examId)?.title.orEmpty(), r = r, image = img, info = null, editable = false, onEditIds = { _, _ -> })
         }
     }
     if (confirm) {
@@ -244,6 +249,7 @@ fun SavedResultScreen(vm: AppViewModel, id: String, onBack: () -> Unit) {
 
 @Composable
 fun ResultView(
+    title: String,
     r: ScanResult,
     image: Bitmap?,
     info: String?,
@@ -251,6 +257,25 @@ fun ResultView(
     onEditIds: (String, String) -> Unit,
 ) {
     var zoom by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val stamped = remember(image, r.roll, r.reg, title) { image?.let { ResultImage.stamp(it, r, title) } }
+    val pickTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
+        if (uri != null && stamped != null) scope.launch {
+            val res = withContext(Dispatchers.IO) { runCatching { ResultImage.write(ctx, stamped, uri) } }
+            toast(ctx, if (res.isSuccess) "Image saved" else "Could not save: ${res.exceptionOrNull()?.message}")
+        }
+    }
+    fun saveImage(bmp: Bitmap) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            pickTarget.launch(ResultImage.fileName(r))
+            return
+        }
+        scope.launch {
+            val res = withContext(Dispatchers.IO) { runCatching { ResultImage.saveToGallery(ctx, bmp, ResultImage.fileName(r)) } }
+            toast(ctx, if (res.isSuccess) "Saved to Pictures/Lambda" else "Could not save: ${res.exceptionOrNull()?.message}")
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // score card
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brand).padding(20.dp)) {
@@ -304,17 +329,21 @@ fun ResultView(
         }
 
         // annotated sheet
-        if (image != null) {
+        if (stamped != null) {
             Card(onClick = { zoom = true }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = MaterialTheme.shapes.large) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Scanned sheet (tap to zoom)", fontWeight = FontWeight.SemiBold)
-                    Image(image.asImageBitmap(), null, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
+                    Image(stamped.asImageBitmap(), null, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
                     Text(
                         "Green ring = correct, red = wrong (small green ring shows the right option), orange = left blank.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
+            FilledTonalButton(
+                onClick = { saveImage(stamped) },
+                modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp),
+            ) { Text("Save image to device") }
         }
 
         // answers grid
@@ -349,7 +378,7 @@ fun ResultView(
         }
     }
 
-    if (zoom && image != null) {
+    if (zoom && stamped != null) {
         Dialog(onDismissRequest = { zoom = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             var scale by remember { mutableFloatStateOf(1f) }
             var offset by remember { mutableStateOf(Offset.Zero) }
@@ -362,7 +391,7 @@ fun ResultView(
                 },
             ) {
                 Image(
-                    image.asImageBitmap(), null,
+                    stamped.asImageBitmap(), null,
                     Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
                     contentScale = ContentScale.Fit,
                 )
